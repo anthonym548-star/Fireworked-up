@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Fireworks Display Game - Locations Edition</title>
+    <!-- Load Tailwind CSS for utility classes -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the canvas container and dark background */
+        body {
+            margin: 0;
+            overflow: hidden; 
+            background-color: #0d0d1a; 
+            font-family: 'Inter', sans-serif;
+            color: #f1f5f9;
+        }
+        #fireworksCanvas {
+            display: block;
+            background-color: transparent; 
+            /* This filter will be modified by JS to reflect the location theme */
+            filter: none; 
+            transition: filter 1.5s ease;
+        }
+        #controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 16px; 
+            min-width: 900px;
+            max-width: 90vw;
+            flex-wrap: wrap; 
+        }
+        input[type="range"] {
+            -webkit-: none;
+            width: 100px;
+            height: 8px;
+            background: #4b5563;
+            border-radius: 4px;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity .2s;
+        }
+
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #ef4444; 
+            cursor: pointer;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background-color: #374151;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background-color: #10b981; 
+            transition: width 0.3s ease;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.75);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        
+        #tradeLog {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(30, 41, 59, 0.9); /* Slate-800 background */
+            color: #cbd5e1; /* Slate-300 text */
+            padding: 8px 16px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            font-size: 0.875rem; /* sm text size */
+            z-index: 60;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            pointer-events: none; /* Allows clicks to pass through */
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="fireworksCanvas"></canvas>
+
+    <!-- Trade Log -->
+    <div id="tradeLog"></div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="modal-overlay">
+        <div class="bg-gray-800 p-8 rounded-xl shadow-2xl text-center border-4 border-red-500">
+            <h2 class="text-4xl font-extrabold text-yellow-400 mb-4">GAME COMPLETE!</h2>
+            <p id="gameOverScore" class="text-2xl text-white mb-6">Score: 0</p>
+            <p class="text-lg text-gray-300">You successfully launched the final Big One firework!</p>
+            <button onclick="window.location.reload()" class="mt-8 px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-lg transition duration-200">
+                Start a New Display
+            </button>
+        </div>
+    </div>
+    
+    <!-- Upgrade Shop Modal -->
+    <div id="shopModal" class="modal-overlay">
+        <div class="bg-gray-900 p-8 rounded-xl shadow-2xl border-2 border-indigo-500 max-w-lg w-full">
+            <h2 class="text-3xl font-extrabold text-indigo-400 mb-6 border-b pb-2 border-indigo-700">Upgrade Shop & Investment</h2>
+            <button id="closeShopButton" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl">&times;</button>
+            
+            <div class="space-y-6">
+                <!-- Gunpowder Upgrade -->
+                <div class="bg-gray-800 p-4 rounded-lg flex justify-between items-center">
+                    <div>
+                        <p class="text-xl font-semibold text-white">Better Gunpowder Cones</p>
+                        <p class="text-sm text-gray-400">Increase explosion speed and particle size.</p>
+                        <p class="text-sm text-indigo-400 mt-1">Current Level: <span id="gunpowderLevel">0</span></p>
+                    </div>
+                    <button id="upgradeGunpowder" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg text-sm transition disabled:opacity-50" data-cost="5000">
+                        Upgrade (5,000 Pts)
+                    </button>
+                </div>
+
+                <!-- Scrap Metal Upgrade -->
+                <div class="bg-gray-800 p-4 rounded-lg flex justify-between items-center">
+                    <div>
+                        <p class="text-xl font-semibold text-white">Reinforced Scrap Metal</p>
+                        <p class="text-sm text-gray-400">Increase rocket height and target accuracy.</p>
+                        <p class="text-sm text-indigo-400 mt-1">Current Level: <span id="scrapLevel">0</span></p>
+                    </div>
+                    <button id="upgradeScrap" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg text-sm transition disabled:opacity-50" data-cost="5000">
+                        Upgrade (5,000 Pts)
+                    </button>
+                </div>
+                
+                <!-- Location Unlock Upgrade (Now unlocks the next location) -->
+                <div class="bg-gray-800 p-4 rounded-lg flex justify-between items-center border-2 border-yellow-500">
+                    <div>
+                        <p class="text-xl font-semibold text-yellow-400">Unlock New Production Zone</p>
+                        <p class="text-sm text-gray-400">Expand operations to a new world with unique resource bonuses.</p>
+                        <p class="text-sm text-indigo-400 mt-1">Next Zone: <span id="nextZoneName">N/A</span></p>
+                    </div>
+                    <button id="unlockNextLocationButton" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 text-gray-900 font-bold rounded-lg text-sm transition disabled:opacity-50" data-cost="100000">
+                        Unlock (100,000 Pts)
+                    </button>
+                </div>
+
+                <p class="text-center text-sm text-gray-500 pt-4 border-t border-gray-700">
+                    Your current balance: <span id="shopPointsDisplay" class="text-white font-bold">0</span> Points
+                </p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Crafting Modal -->
+    <div id="craftingModal" class="modal-overlay">
+        <div class="bg-gray-900 p-8 rounded-xl shadow-2xl border-2 border-emerald-500 max-w-md w-full text-center">
+            <h2 class="text-3xl font-extrabold text-emerald-400 mb-6 border-b pb-2 border-emerald-700">Crafting Station</h2>
+            <button id="closeCraftingButton" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl">&times;</button>
+            
+            <div class="space-y-4">
+                <p class="text-gray-300 text-lg font-semibold">Advanced Firework Shells: <span id="advancedShellsValue" class="text-white">0</span></p>
+                
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <p class="text-xl font-semibold text-white mb-2">Recipe: Advanced Shell</p>
+                    <p class="text-sm text-gray-400 mb-3">5 Gunpowder + 5 Scrap Metal = 1 Advanced Shell</p>
+                    
+                    <button id="craftShellsButton" class="w-full px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition disabled:opacity-50">
+                        Craft 1 Shell
+                    </button>
+                    <p id="craftingFeedback" class="text-sm text-red-400 mt-2 hidden">Not enough resources!</p>
+                </div>
+
+                <!-- Output Options -->
+                <div class="pt-4 space-y-3">
+                    <p class="text-lg font-semibold text-white">Sell Advanced Shells:</p>
+                    <button id="sellShellsButton" class="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition disabled:opacity-50">
+                        Sell All (<span id="sellShellsPrice">0</span> Pts)
+                    </button>
+                    <p class="text-lg font-semibold text-white pt-4">Launch Advanced Shells:</p>
+                    <button id="launchShellsButton" class="w-full px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition disabled:opacity-50">
+                        Launch 1 Shell (+10,000 Score)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="controls" class="p-4 bg-gray-900/70 backdrop-blur-sm rounded-xl shadow-2xl">
+        
+        <!-- Score and Level Display -->
+        <div class="flex flex-col items-start min-w-[100px] space-y-1 p-1">
+            <span class="text-xs font-medium text-gray-400">SCORE:</span>
+            <span id="scoreValue" class="text-2xl font-extrabold text-white">0</span>
+        </div>
+
+        <div class="flex flex-col items-start min-w-[80px] space-y-1 p-1">
+            <span class="text-xs font-medium text-gray-400">LEVEL:</span>
+            <span id="levelValue" class="text-2xl font-extrabold text-red-400">1</span>
+        </div>
+
+        <!-- Location Selector -->
+        <div class="flex flex-col items-start min-w-[150px] space-y-1 p-1">
+            <span class="text-xs font-medium text-gray-400">LOCATION:</span>
+            <select id="locationSelector" class="bg-gray-700 text-white p-1 rounded-md text-sm font-bold border border-gray-600 w-full"></select>
+        </div>
+
+        <!-- Resources -->
+        <div class="flex flex-col items-start min-w-[100px] space-y-1 p-1">
+            <span class="text-xs font-medium text-gray-400">GUNPOWDER:</span>
+            <span id="gunpowderValue" class="text-xl font-extrabold text-orange-400">0</span>
+        </div>
+        <div class="flex flex-col items-start min-w-[100px] space-y-1 p-1">
+            <span class="text-xs font-medium text-gray-400">SCRAP:</span>
+            <span id="scrapValue" class="text-xl font-extrabold text-gray-400">0</span>
+        </div>
+        <div class="flex flex-col items-start min-w-[100px] space-y-1 p-1">
+            <span class="text-xs font-medium text-gray-400">TITANIUM:</span>
+            <span id="titaniumValue" class="text-xl font-extrabold text-blue-400">0</span>
+        </div>
+        
+        <!-- Level Progress Bar -->
+        <div class="flex flex-col items-start min-w-[180px] space-y-1 p-1">
+            <label for="progress" class="text-sm font-medium text-gray-300">Progress (<span id="progressText">0/1,000</span>)</label>
+            <div class="progress-bar">
+                <div id="progressBarFill" class="progress-fill" style="width: 0%;"></div>
+            </div>
+        </div>
+        
+        <!-- Density Slider -->
+        <div class="flex flex-col items-start space-y-1 p-1">
+            <label for="densitySlider" class="text-sm font-medium text-gray-300">Density</label>
+            <input type="range" id="densitySlider" min="0.1" max="2.0" step="0.1" value="0.5">
+            <span id="densityValue" class="text-xs text-red-400">50%</span>
+        </div>
+
+        <!-- Tycoon Investment Slider -->
+        <div class="flex flex-col items-start space-y-1 p-1">
+            <label for="tycoonSlider" class="text-sm font-medium text-gray-300">Tycoon Investment</label>
+            <input type="range" id="tycoonSlider" min="1" max="10" step="1" value="1">
+            <span id="tycoonValue" class="text-xs text-indigo-400">x1 Multiplier</span>
+        </div>
+
+        <!-- Launch Button -->
+        <button id="launchButton" class="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105 active:scale-95">
+            Launch <span id="fireworkType">Sprinkler</span>
+        </button>
+        
+        <!-- Shop Button -->
+        <button id="openShopButton" class="px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105 active:scale-95">
+            Upgrade Shop
+        </button>
+
+        <!-- Crafting Button -->
+        <button id="openCraftingButton" class="px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105 active:scale-95">
+            Craft Station
+        </button>
+    </div>
+
+    <script>
+        // Global Constants and Setup
+        const canvas = document.getElementById('fireworksCanvas');
+        const ctx = canvas.getContext('2d');
+        const launchButton = document.getElementById('launchButton');
+        const densitySlider = document.getElementById('densitySlider');
+        const tycoonSlider = document.getElementById('tycoonSlider');
+        const shopModal = document.getElementById('shopModal');
+        const openShopButton = document.getElementById('openShopButton');
+        const closeShopButton = document.getElementById('closeShopButton');
+        const upgradeGunpowderButton = document.getElementById('upgradeGunpowder');
+        const upgradeScrapButton = document.getElementById('upgradeScrap');
+        const unlockNextLocationButton = document.getElementById('unlockNextLocationButton'); // Renamed from upgradeZoneButton
+        const tradeLog = document.getElementById('tradeLog'); 
+        
+        // UI Elements for display
+        const scoreValueSpan = document.getElementById('scoreValue');
+        const levelValueSpan = document.getElementById('levelValue');
+        const progressBarFill = document.getElementById('progressBarFill');
+        const progressTextSpan = document.getElementById('progressText');
+        const fireworkTypeSpan = document.getElementById('fireworkType');
+        const densityValueSpan = document.getElementById('densityValue');
+        const tycoonValueSpan = document.getElementById('tycoonValue'); 
+        const gunpowderValueSpan = document.getElementById('gunpowderValue');
+        const scrapValueSpan = document.getElementById('scrapValue');
+        const titaniumValueSpan = document.getElementById('titaniumValue');
+        const shopPointsDisplay = document.getElementById('shopPointsDisplay');
+        const gunpowderLevelSpan = document.getElementById('gunpowderLevel');
+        const scrapLevelSpan = document.getElementById('scrapLevel');
+        const nextZoneNameSpan = document.getElementById('nextZoneName'); // New for shop UI
+        const locationSelector = document.getElementById('locationSelector'); // New Selector
+
+        // Crafting Elements
+        const craftingModal = document.getElementById('craftingModal');
+        const openCraftingButton = document.getElementById('openCraftingButton');
+        const closeCraftingButton = document.getElementById('closeCraftingButton');
+        const craftShellsButton = document.getElementById('craftShellsButton');
+        const sellShellsButton = document.getElementById('sellShellsButton');
+        const launchShellsButton = document.getElementById('launchShellsButton');
+        const craftingFeedback = document.getElementById('craftingFeedback');
+        const advancedShellsValueSpan = document.getElementById('advancedShellsValue');
+        const sellShellsPriceSpan = document.getElementById('sellShellsPrice');
+
+        // --- Location Definitions ---
+        const LOCATIONS = [
+            { id: 0, name: "Home Base (Earth)", cost: 0, resourceMultiplier: 1.0, titanBoost: 1.0, hueRange: [0, 360], bgFilter: 'none' },
+            { id: 1, name: "Lunar Crater (Moon)", cost: 100000, resourceMultiplier: 1.5, titanBoost: 1.0, hueRange: [20, 80], bgFilter: 'grayscale(0.5) brightness(1.2)' },
+            { id: 2, name: "Martian Plateau (Mars)", cost: 1000000, resourceMultiplier: 2.0, titanBoost: 1.0, hueRange: [300, 340], bgFilter: 'sepia(0.5) brightness(0.9)' },
+            { id: 3, name: "Titanian Rig (Titan)", cost: 10000000, resourceMultiplier: 1.0, titanBoost: 5.0, hueRange: [180, 240], bgFilter: 'hue-rotate(180deg) brightness(0.7)' }
+        ];
+
+        // Game State variables
+        let particles = [];
+        let fireworks = [];
+        let hue = 0;
+        let autoLaunchTimer = 0;
+        let score = 0;
+        let level = 1;
+        let pointsToNextLevel = 1000;
+        let particleDensity = parseFloat(densitySlider.value);
+        let tycoonMultiplier = parseInt(tycoonSlider.value);
+        let gameOver = false;
+        
+        // Resource and Upgrade State Variables
+        let gunpowderCones = 0; 
+        let scrapMetal = 0;     
+        let titaniumScrap = 0; 
+        let advancedShells = 0; 
+
+        let upgradeLevelGunpowder = 0; 
+        let upgradeLevelScrap = 0;     
+        let currentLocationIndex = 0; // The index of the currently active location
+        let unlockedLocations = [0]; // Array of location IDs the player has unlocked
+        let npcTradeTimer = 0; 
+        
+        // Tunable Constants
+        const GRAVITY = 0.05;
+        const BASE_UPGRADE_COST = 5000;
+        const MAX_UPGRADE_LEVEL = 10;
+        const NPC_TRADE_INTERVAL = 300; 
+        const CRAFTING_GUNPOWDER_COST = 5;
+        const CRAFTING_SCRAP_COST = 5;
+        const ADVANCED_SHELL_SELL_PRICE = 30;
+        const ADVANCED_SHELL_SCORE_BONUS = 10000;
+
+
+        // --- Utility Functions ---
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+        function distance(x1, y1, x2, y2) {
+            const xDelta = x2 - x1;
+            const yDelta = y2 - y1;
+            return Math.sqrt(xDelta * xDelta + yDelta * yDelta);
+        }
+
+        // --- Game Logic Functions ---
+        const getCurrentLocation = () => LOCATIONS[currentLocationIndex];
+
+        /** Displays a transient log message for NPC trading feedback */
+        let fadeTimeout;
+        function displayTradeLog(message, isPositive) {
+            clearTimeout(fadeTimeout);
+            tradeLog.textContent = message;
+            tradeLog.style.color = isPositive ? '#4ade80' : '#f87171'; // Green for gain, Red for loss
+            tradeLog.style.opacity = '1';
+            
+            fadeTimeout = setTimeout(() => {
+                tradeLog.style.opacity = '0';
+            }, 3000); 
+        }
+
+        /** Calculates the required score threshold for the next level */
+        function calculateNextLevelThreshold(currentLevel) {
+            const base = 1000;
+            const factor = Math.floor((currentLevel - 1) / 3);
+            let multiplier = Math.pow(10, factor);
+            
+            if (multiplier > 1000000) { 
+                multiplier = 1000000; 
+            }
+
+            return base * multiplier;
+        }
+
+        /** Checks if the player leveled up and updates UI */
+        function checkLevelUp() {
+            if (score >= pointsToNextLevel && !gameOver) {
+                const nextLevel = level + 1;
+                level = nextLevel;
+
+                if (level >= 19) { 
+                    pointsToNextLevel = 1000000000; 
+                } else {
+                    pointsToNextLevel = calculateNextLevelThreshold(level);
+                }
+
+                updateGameUI();
+            }
+        }
+        
+        /** Determines the firework type based on the current level */
+        function getCurrentFireworkTier() {
+            if (level >= 19) return { name: 'The Big One!', score: 1000000000, materialYield: 1000 };
+            if (level >= 10) return { name: 'Cluster', score: 100, materialYield: 3 };
+            if (level >= 4) return { name: 'Popper', score: 10, materialYield: 1 };
+            return { name: 'Sprinkler', score: 1, materialYield: 0.2 };
+        }
+        
+        /** Updates the location selector with unlocked locations */
+        function updateLocationSelector() {
+            const currentLoc = getCurrentLocation();
+            locationSelector.innerHTML = ''; // Clear existing options
+            
+            LOCATIONS.forEach((loc, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = unlockedLocations.includes(index) 
+                    ? loc.name 
+                    : `${loc.name} (Locked: ${loc.cost.toLocaleString()} Pts)`;
+                
+                option.disabled = !unlockedLocations.includes(index);
+                locationSelector.appendChild(option);
+            });
+            
+            // Ensure the selector reflects the currently active location
+            locationSelector.value = currentLocationIndex;
+            
+            // Apply background filter based on the current location
+            canvas.style.filter = currentLoc.bgFilter;
+        }
+
+        /** Updates all score, resource, level, and progress bar displays */
+        function updateGameUI() {
+            const currentTier = getCurrentFireworkTier();
+            const nextLocation = LOCATIONS[currentLocationIndex + 1];
+
+            scoreValueSpan.textContent = score.toLocaleString(undefined, { maximumFractionDigits: 0 });
+            levelValueSpan.textContent = level;
+            gunpowderValueSpan.textContent = Math.floor(gunpowderCones).toLocaleString();
+            scrapValueSpan.textContent = Math.floor(scrapMetal).toLocaleString();
+            titaniumValueSpan.textContent = Math.floor(titaniumScrap).toLocaleString();
+            shopPointsDisplay.textContent = score.toLocaleString(undefined, { maximumFractionDigits: 0 });
+            gunpowderLevelSpan.textContent = upgradeLevelGunpowder;
+            scrapLevelSpan.textContent = upgradeLevelScrap;
+            fireworkTypeSpan.textContent = currentTier.name;
+
+            // Location UI
+            updateLocationSelector();
+            
+            // Crafting UI
+            advancedShellsValueSpan.textContent = advancedShells.toLocaleString();
+            sellShellsPriceSpan.textContent = (advancedShells * ADVANCED_SHELL_SELL_PRICE).toLocaleString();
+
+            const canCraft = gunpowderCones >= CRAFTING_GUNPOWDER_COST && scrapMetal >= CRAFTING_SCRAP_COST;
+            craftShellsButton.disabled = !canCraft;
+            craftingFeedback.classList.toggle('hidden', canCraft);
+
+            sellShellsButton.disabled = advancedShells === 0;
+            launchShellsButton.disabled = advancedShells === 0;
+
+
+            // Update progress bar
+            const previousThreshold = level === 1 ? 0 : calculateNextLevelThreshold(level - 1);
+            const levelPointsEarned = score - previousThreshold;
+            const levelGoal = pointsToNextLevel - previousThreshold;
+
+            let progressPercentage = (levelPointsEarned / levelGoal) * 100;
+            if (progressPercentage > 100) progressPercentage = 100; 
+
+            progressBarFill.style.width = `${progressPercentage}%`;
+            progressTextSpan.textContent = `${Math.floor(levelPointsEarned).toLocaleString()}/${levelGoal.toLocaleString()}`;
+
+            // Update launch button for final level
+            if (level >= 19) {
+                launchButton.classList.remove('bg-red-600');
+                launchButton.classList.add('bg-yellow-500', 'hover:bg-yellow-600');
+            }
+            
+            // Update Shop UI
+            if (nextLocation) {
+                unlockNextLocationButton.textContent = `Unlock (${nextLocation.cost.toLocaleString()} Pts)`;
+                nextZoneNameSpan.textContent = nextLocation.name;
+                unlockNextLocationButton.disabled = score < nextLocation.cost;
+            } else {
+                unlockNextLocationButton.textContent = 'ALL LOCATIONS UNLOCKED';
+                nextZoneNameSpan.textContent = 'MAX';
+                unlockNextLocationButton.disabled = true;
+            }
+            
+            updateShopButtons();
+        }
+        
+        /** Toggles the visibility of the upgrade shop modal */
+        function toggleShop(show) {
+            shopModal.style.display = show ? 'flex' : 'none';
+            if (show) updateGameUI(); 
+        }
+
+        /** Toggles the visibility of the crafting modal */
+        function toggleCrafting(show) {
+            craftingModal.style.display = show ? 'flex' : 'none';
+            if (show) updateGameUI(); 
+        }
+
+
+        /** Updates button text and disabled status in the shop */
+        function updateShopButtons() {
+            // Standard Upgrades
+            [
+                { button: upgradeGunpowderButton, level: upgradeLevelGunpowder },
+                { button: upgradeScrapButton, level: upgradeLevelScrap }
+            ].forEach(({ button, level }) => {
+                const nextLevel = level + 1;
+                const cost = BASE_UPGRADE_COST * nextLevel;
+                
+                button.textContent = `Upgrade (${cost.toLocaleString()} Pts)`;
+
+                if (level >= MAX_UPGRADE_LEVEL) {
+                    button.textContent = 'MAX LEVEL';
+                    button.disabled = true;
+                } else if (score < cost) {
+                    button.disabled = true;
+                } else {
+                    button.disabled = false;
+                }
+            });
+        }
+        
+        /** Handles purchasing an upgrade (either standard or location) */
+        function buyUpgrade(type) {
+            if (type === 'location') {
+                const nextLocationIndex = currentLocationIndex + 1;
+                const nextLocation = LOCATIONS[nextLocationIndex];
+
+                if (nextLocation && score >= nextLocation.cost) {
+                    score -= nextLocation.cost;
+                    unlockedLocations.push(nextLocationIndex);
+                    currentLocationIndex = nextLocationIndex; // Auto-switch to the new location
+                    updateGameUI();
+                    displayTradeLog(`New Location Unlocked: ${nextLocation.name}!`, true);
+                }
+                return;
+            }
+            
+            let currentLevel = (type === 'gunpowder') ? upgradeLevelGunpowder : upgradeLevelScrap;
+            if (currentLevel >= MAX_UPGRADE_LEVEL) return;
+
+            const cost = BASE_UPGRADE_COST * (currentLevel + 1);
+
+            if (score >= cost) {
+                score -= cost;
+                
+                if (type === 'gunpowder') {
+                    upgradeLevelGunpowder++;
+                } else {
+                    upgradeLevelScrap++;
+                }
+                
+                updateGameUI();
+            }
+        }
+
+        /** Handles Crafting Advanced Shells */
+        function craftAdvancedShells() {
+            if (gunpowderCones >= CRAFTING_GUNPOWDER_COST && scrapMetal >= CRAFTING_SCRAP_COST) {
+                gunpowderCones -= CRAFTING_GUNPOWDER_COST;
+                scrapMetal -= CRAFTING_SCRAP_COST;
+                advancedShells += 1;
+                updateGameUI();
+                displayTradeLog(`+1 Advanced Shell Crafted!`, true);
+            } else {
+                craftingFeedback.classList.remove('hidden');
+                setTimeout(() => craftingFeedback.classList.add('hidden'), 2000);
+            }
+        }
+
+        /** Handles Selling Advanced Shells */
+        function sellAdvancedShells() {
+            if (advancedShells > 0) {
+                const price = advancedShells * ADVANCED_SHELL_SELL_PRICE;
+                score += price;
+                displayTradeLog(`+${price.toLocaleString()} Pts: Sold ${advancedShells} Advanced Shells!`, true);
+                advancedShells = 0;
+                updateGameUI();
+            }
+        }
+        
+        /** Simulated NPC activity: buying, selling, and consuming resources */
+        function simulateNPCTrade() {
+            let tradeHappened = false;
+            let logMessage = [];
+            let netScoreChange = 0;
+            const initialScore = score;
+            const currentLoc = getCurrentLocation();
+
+            // 1. NPC Buy: Player Sells Materials for Points (Primary Income)
+            if (random(0, 1) > 0.6) {
+                if (gunpowderCones >= 1) {
+                    const amount = Math.min(Math.floor(gunpowderCones), Math.floor(random(1, 10)));
+                    const price = amount * 5; 
+                    if (amount > 0) {
+                        score += price;
+                        gunpowderCones -= amount;
+                        logMessage.push(`+${price.toLocaleString()} Pts: Sold ${amount} Gunpowder`);
+                        tradeHappened = true;
+                    }
+                }
+                
+                if (scrapMetal >= 1) {
+                    const amount = Math.min(Math.floor(scrapMetal), Math.floor(random(1, 5)));
+                    const price = amount * 2; 
+                    if (amount > 0) {
+                        score += price;
+                        scrapMetal -= amount;
+                        logMessage.push(`+${price.toLocaleString()} Pts: Sold ${amount} Scrap`);
+                        tradeHappened = true;
+                    }
+                }
+
+                // NPCs also have a rare interest in Titanium
+                if (titaniumScrap >= 1 && random(0, 1) > 0.9) {
+                    const amount = Math.min(Math.floor(titaniumScrap), 1);
+                    const price = amount * 500; // Titanium is valuable!
+                    if (amount > 0) {
+                        score += price;
+                        titaniumScrap -= amount;
+                        logMessage.push(`+${price.toLocaleString()} Pts: Sold ${amount} Titanium`);
+                        tradeHappened = true;
+                    }
+                }
+            }
+            
+            // 2. NPC Sell: Player Buys Materials for Points (Economy Sink/Trade Diversity)
+            if (random(0, 1) > 0.8 && score > 50) {
+                 const amount = Math.floor(random(1, 3));
+                 const cost = amount * 10;
+                 if (score >= cost) {
+                     score -= cost;
+                     gunpowderCones += amount; 
+                     logMessage.push(`-${cost.toLocaleString()} Pts: Bought ${amount} Gunpowder`);
+                     tradeHappened = true;
+                 }
+            }
+
+            // 3. NPC Use: Consume resources (Slight Depletion)
+            if (random(0, 1) > 0.95) {
+                if (gunpowderCones >= 1) { gunpowderCones--; }
+                if (scrapMetal >= 1) { scrapMetal--; }
+            }
+
+            netScoreChange = score - initialScore;
+
+            // Display Feedback
+            if (tradeHappened) {
+                displayTradeLog(logMessage.join(' | '), netScoreChange >= 0);
+            } else if (random(0,1) > 0.9) {
+                displayTradeLog('NPCs looking for more materials...', true);
+            }
+
+            updateGameUI();
+        }
+
+        // Initialize UI values
+        updateGameUI();
+        
+        // --- Event Listeners ---
+        
+        // Density Slider
+        densitySlider.addEventListener('input', (e) => {
+            particleDensity = parseFloat(e.target.value);
+            densityValueSpan.textContent = `${Math.round(particleDensity * 100)}%`;
+        });
+        
+        // Tycoon Slider (Production Multiplier)
+        tycoonSlider.addEventListener('input', (e) => {
+            tycoonMultiplier = parseInt(e.target.value);
+            tycoonValueSpan.textContent = `x${tycoonMultiplier} Multiplier`;
+        });
+
+        // Location Selector Change
+        locationSelector.addEventListener('change', (e) => {
+            const newIndex = parseInt(e.target.value);
+            if (unlockedLocations.includes(newIndex)) {
+                currentLocationIndex = newIndex;
+                updateGameUI();
+                displayTradeLog(`Switched to ${getCurrentLocation().name}!`, true);
+            }
+        });
+
+        // Shop Buttons
+        openShopButton.addEventListener('click', () => toggleShop(true));
+        closeShopButton.addEventListener('click', () => toggleShop(false));
+        upgradeGunpowderButton.addEventListener('click', () => buyUpgrade('gunpowder'));
+        upgradeScrapButton.addEventListener('click', () => buyUpgrade('scrap'));
+        unlockNextLocationButton.addEventListener('click', () => buyUpgrade('location')); // Location unlock listener
+
+        // Crafting Buttons
+        openCraftingButton.addEventListener('click', () => toggleCrafting(true));
+        closeCraftingButton.addEventListener('click', () => toggleCrafting(false));
+        craftShellsButton.addEventListener('click', craftAdvancedShells);
+        sellShellsButton.addEventListener('click', sellAdvancedShells);
+        launchShellsButton.addEventListener('click', () => {
+             if (advancedShells > 0) {
+                 advancedShells--;
+                 createAdvancedShellFirework();
+                 updateGameUI();
+             }
+        });
+
+
+        // Set canvas dimensions to fit the window
+        function setCanvasDimensions() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        setCanvasDimensions();
+        window.addEventListener('resize', setCanvasDimensions);
+
+        // --- Particle Class (Explosion Sparks) ---
+        class Particle {
+            constructor(x, y, hue, angle, speed, isFinal = false) {
+                this.x = x;
+                this.y = y;
+                this.hue = hue;
+                this.brightness = isFinal ? random(70, 100) : random(50, 80);
+                this.alpha = 1;
+
+                const upgradeSpeedFactor = 1 + (upgradeLevelGunpowder * 0.15); 
+                this.vx = Math.cos(angle) * speed * upgradeSpeedFactor;
+                this.vy = Math.sin(angle) * speed * upgradeSpeedFactor;
+
+                this.friction = 0.95;
+                this.gravity = GRAVITY;
+                this.decay = isFinal ? random(0.005, 0.015) : random(0.015, 0.03); 
+                this.size = (isFinal ? random(2.5, 5) : random(1.5, 3.5)) * (1 + upgradeLevelGunpowder * 0.1); 
+            }
+
+            update() {
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= this.decay;
+            }
+
+            draw() {
+                if (this.alpha <= 0) return;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2, false);
+                ctx.fillStyle = `hsla(${this.hue}, 100%, ${this.brightness}%, ${this.alpha})`;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            isAlive() {
+                return this.alpha > this.decay;
+            }
+        }
+
+        // --- Firework Class (Ascending Rocket) ---
+        class Firework {
+            constructor(startX, startY, targetX, targetY, isAdvanced = false) {
+                this.x = startX;
+                this.y = startY;
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.initialDistance = distance(startX, startY, targetX, targetY);
+                this.currentDistance = this.initialDistance;
+                this.tier = getCurrentFireworkTier(); 
+                this.isAdvanced = isAdvanced;
+                this.location = getCurrentLocation(); // Capture location properties at launch
+
+                this.speed = this.isAdvanced ? random(10, 14) : random(6, 10);
+                this.angle = Math.atan2(targetY - startY, targetX - startX);
+                this.vx = Math.cos(this.angle) * this.speed;
+                this.vy = Math.sin(this.angle) * this.speed;
+
+                const [minHue, maxHue] = this.location.hueRange;
+                this.hue = this.isAdvanced 
+                    ? (hue + 120) % 360 
+                    : random(minHue, maxHue);
+                    
+                this.brightness = random(50, 70);
+                this.trail = []; 
+                this.trailLimit = this.isAdvanced ? 6 : 3; 
+
+                this.exploded = false;
+            }
+
+            update() {
+                if (this.exploded) return 0;
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > this.trailLimit) {
+                    this.trail.shift();
+                }
+
+                const prevDistance = this.currentDistance;
+                this.currentDistance = distance(this.x, this.y, this.targetX, this.targetY);
+
+                if (prevDistance < this.currentDistance || this.y < this.targetY) {
+                    this.explode();
+                    this.exploded = true;
+                    
+                    // Apply location resource multiplier
+                    const resourceBonus = this.location.resourceMultiplier;
+                    const titanBonus = this.location.titanBoost;
+
+                    gunpowderCones += this.tier.materialYield * resourceBonus; 
+                    scrapMetal += 1 * resourceBonus;
+                    
+                    // Titanium Scrap generation (chance influenced by Titan Boost)
+                    if (random(0, 200) < 1 * titanBonus) { 
+                        const titaniumAmount = Math.floor(random(1, 3));
+                        titaniumScrap += titaniumAmount;
+                        displayTradeLog(`+${titaniumAmount} Titanium Found! (Rare Drop)`, false);
+                    }
+                    
+                    // Return score
+                    return this.isAdvanced ? ADVANCED_SHELL_SCORE_BONUS : this.tier.score;
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.99;
+                this.vy *= 0.995;
+                return 0; 
+            }
+
+            draw() {
+                if (this.exploded) return;
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(this.trail[this.trail.length - 1].x, this.trail[this.trail.length - 1].y);
+                for (let i = this.trail.length - 2; i >= 0; i--) {
+                    ctx.lineTo(this.trail[i].x, this.trail[i].y);
+                }
+                ctx.strokeStyle = `hsl(${this.hue}, 100%, ${this.brightness}%)`;
+                ctx.lineWidth = this.isAdvanced ? 3 : 2;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.isAdvanced ? 3 : 2, 0, Math.PI * 2, false);
+                ctx.fillStyle = `hsl(${this.hue}, 100%, 75%)`;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            explode() {
+                let baseCount = 0;
+                let minSpeed = 0;
+                let maxSpeed = 0;
+                let isFinal = false;
+
+                if (this.isAdvanced) {
+                    baseCount = 500;
+                    minSpeed = 2.0;
+                    maxSpeed = 6.0;
+                }
+                else if (level >= 19) {
+                    // THE BIG ONE
+                    baseCount = 3000;
+                    minSpeed = 3.0;
+                    maxSpeed = 10.0;
+                    isFinal = true;
+                    gameOver = true;
+                    launchButton.disabled = true;
+                    this.hue = 60; 
+                } else if (level >= 10) {
+                    // CLUSTER
+                    baseCount = 200; 
+                    minSpeed = 1.5;
+                    maxSpeed = 5.0;
+                } else if (level >= 4) {
+                    // POPPER
+                    baseCount = 100;
+                    minSpeed = 1.0;
+                    maxSpeed = 4.0;
+                } else {
+                    // SPRINKLER
+                    baseCount = 30;
+                    minSpeed = 0.5;
+                    maxSpeed = 2.0;
+                }
+                
+                const count = isFinal ? baseCount : Math.floor(baseCount * particleDensity); 
+
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2) * i / count;
+                    const speed = random(minSpeed, maxSpeed); 
+                    particles.push(new Particle(this.x, this.y, this.hue, angle, speed, isFinal));
+                }
+                
+                if (gameOver) {
+                    setTimeout(() => {
+                        const gameOverScoreSpan = document.getElementById('gameOverScore');
+                        gameOverScoreSpan.textContent = `Final Score: ${score.toLocaleString()}`;
+                        document.getElementById('gameOverModal').style.display = 'flex';
+                    }, 500); 
+                }
+            }
+        }
+
+        /** Creates a new firework rocket (Manual Launch) */
+        function createFirework() {
+            if (gameOver) return;
+            const startX = canvas.width / 2 + random(-100, 100);
+            const startY = canvas.height;
+            
+            // Height affected by Scrap Metal Upgrade
+            const heightFactor = 0.5 + (upgradeLevelScrap * 0.05); 
+            const targetY = random(canvas.height * 0.1, canvas.height * heightFactor);
+            const targetX = random(canvas.width * 0.2, canvas.width * 0.8);
+
+            hue = getCurrentLocation().hueRange[0] + random(0, getCurrentLocation().hueRange[1] - getCurrentLocation().hueRange[0]);
+
+            fireworks.push(new Firework(startX, startY, targetX, targetY));
+        }
+        
+        /** Creates an Advanced Shell firework (Manual Launch from Crafting) */
+        function createAdvancedShellFirework() {
+            if (gameOver) return;
+            
+            const startX = canvas.width / 2 + random(-50, 50);
+            const startY = canvas.height;
+            
+            const heightFactor = 0.7; 
+            const targetY = random(canvas.height * 0.1, canvas.height * heightFactor);
+            const targetX = random(canvas.width * 0.3, canvas.width * 0.7);
+
+            hue = getCurrentLocation().hueRange[0] + random(0, getCurrentLocation().hueRange[1] - getCurrentLocation().hueRange[0]);
+
+            fireworks.push(new Firework(startX, startY, targetX, targetY, true)); 
+        }
+
+        
+        /** Creates an automated firework rocket (Tycoon Production) */
+        function createAutomatedFirework(index) {
+            if (gameOver) return;
+
+            const currentLoc = getCurrentLocation();
+
+            // Spread the launchers slightly around the center
+            const randomOffset = random(-100, 100);
+            const startX = canvas.width / 2 + randomOffset;
+            const startY = canvas.height;
+            
+            // Height affected by Scrap Metal Upgrade
+            const heightFactor = 0.5 + (upgradeLevelScrap * 0.05); 
+            const targetY = random(canvas.height * 0.1, canvas.height * heightFactor);
+            
+            // Offset the X target slightly based on the multiplier index to spread them out
+            const targetX = startX + random(-100, 100) + (index * 20); 
+
+            hue = currentLoc.hueRange[0] + random(0, currentLoc.hueRange[1] - currentLoc.hueRange[0]);
+
+            fireworks.push(new Firework(startX, startY, targetX, targetY));
+        }
+
+        // --- Main Animation Loop ---
+        function loop() {
+            requestAnimationFrame(loop);
+
+            // 1. NPC Simulation Update
+            npcTradeTimer++;
+            if (npcTradeTimer >= NPC_TRADE_INTERVAL) {
+                simulateNPCTrade();
+                npcTradeTimer = 0;
+            }
+
+            // 2. Clear canvas with fade effect
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.fillStyle = 'rgba(13, 13, 26, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 3. Set blend mode to 'lighter'
+            ctx.globalCompositeOperation = 'lighter';
+
+            // 4. Update and draw Fireworks (Rockets)
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                const fw = fireworks[i];
+                const pointsEarned = fw.update();
+                fw.draw();
+
+                if (pointsEarned > 0) {
+                    score += pointsEarned;
+                    checkLevelUp();
+                }
+
+                if (fw.exploded) {
+                    fireworks.splice(i, 1);
+                }
+            }
+
+            // 5. Update and draw Particles (Explosion Sparks)
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.update();
+                p.draw();
+
+                if (!p.isAlive()) {
+                    particles.splice(i, 1);
+                }
+            }
+            
+            updateGameUI(); 
+            
+            if (gameOver && particles.length === 0) {
+                return;
+            }
+
+
+            // 6. Automatic Firework Launch (Tycoon Production Multiplier)
+            if (!gameOver) {
+                autoLaunchTimer++;
+                // Base interval speed is 30, no longer affected by Zone/Location
+                const launchInterval = 30; 
+                
+                if (autoLaunchTimer > random(launchInterval, launchInterval + 15)) { 
+                    for (let i = 0; i < tycoonMultiplier; i++) {
+                        createAutomatedFirework(i);
+                    }
+                    autoLaunchTimer = 0;
+                }
+            }
+        }
+
+        // Start the animation loop
+        window.onload = function() {
+            loop();
+        }
+
+        // Add event listener for manual launch button
+        launchButton.addEventListener('click', createFirework);
+    </script>
+
+</body>
+</html>
